@@ -69,7 +69,7 @@ const whisper = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', stdio: [
 // Transcribes one beat's take and records it. Returns the `txt` entry and the words it found; throws on failure.
 export function transcribe(p, id, { run = whisper } = {}) {
   const beat = p.find(id);
-  if (!p.data.voice.human) throw new Error('this project has a TTS voice; its timing comes from edge-tts');
+  if (!p.data.voice.human) throw new Error('this project has a TTS voice; its timing comes from tts.mjs');
   const vo = p.build.beats[id]?.vo;
   if (!vo?.file || !fs.existsSync(vo.file)) throw new Error(`beat "${id}" has no take yet; record it with record-vo.mjs`);
   const file = p.txtFile(id);
@@ -109,7 +109,7 @@ async function main(argv) {
     throw new Error('usage: node transcribe.mjs <dir> [ids…]');
   const { loadProject } = await import('./project.mjs');
   const p = loadProject(dir);
-  if (!p.data.voice.human) throw new Error('this project has a TTS voice; its timing comes from edge-tts');
+  if (!p.data.voice.human) throw new Error('this project has a TTS voice; its timing comes from tts.mjs');
 
   let todo = ids;
   if (!todo.length) {

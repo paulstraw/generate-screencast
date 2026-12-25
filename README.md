@@ -54,8 +54,10 @@ Then ask your agent for a video: _"make a 45-second walkthrough of the signup fl
 
 - **An agent that can look at images.** The skill checks recon screenshots and extracted frames before it writes or ships
   anything.
-- `ffmpeg`, Node.js, and [`uv`](https://docs.astral.sh/uv/) (the narration runs `uvx edge-tts`). The agent checks for
-  these and offers to install whatever is missing.
+- `ffmpeg`, Node.js, and [`uv`](https://docs.astral.sh/uv/), which runs the text-to-speech with nothing else to install.
+  The agent checks for these and offers to install whatever is missing.
+- The default voice needs an Apple silicon or Intel Mac, or Linux (x86-64 with AVX2, or ARM64). Its first run downloads
+  about 90 MB, then it works offline.
 - Playwright (pinned) and Chromium install **once per machine** into `~/.cache/generate-screencast/` (about 150MB with
   Playwright's browser cache), and every project reuses them after that. The skill keeps its own copy on purpose, so it
   never touches your project's dependencies or lockfile; if the folder is ever cleared, it prints the one-line reinstall
@@ -78,11 +80,15 @@ is not yet tested.
   during macOS and iOS takes. Recordings are cropped to the target window, and a guard kills and deletes a take if
   anything else comes to the front. That reduces the risk, but you should still turn on Do Not Disturb and look over the
   result before sharing it.
-- **The narration text is sent to Microsoft's online TTS service.** [edge-tts](https://github.com/rany2/edge-tts) uses
-  the read-aloud endpoint behind Microsoft Edge. It needs no API key, but it's an unofficial use of that service, and it's
-  unclear whether you have commercial rights to the generated audio. Don't put anything confidential in a script, and
-  check your own requirements before using the audio in client or commercial work. Or narrate it yourself: a teleprompter
-  records one take per beat, and nothing is sent anywhere.
+- **The default voices speak English and run on your machine.** They come from
+  [Phonon](https://github.com/gradium-ai/xn-ptts), Gradium's local text-to-speech. Your script isn't sent anywhere, and
+  the model and voices are Apache-2.0.
+- **Other languages use edge-tts, which sends the narration text to Microsoft.** So does any project whose voice name
+  ends in `Neural`. [edge-tts](https://github.com/rany2/edge-tts) uses the read-aloud endpoint behind Microsoft Edge. It
+  needs no API key, but it's an unofficial use of that service, and it's unclear whether you have commercial rights to
+  the generated audio. Don't put anything confidential in such a script, and check your own requirements before using the
+  audio in client or commercial work. Or narrate it yourself: a teleprompter records one take per beat, and nothing is
+  sent anywhere.
 - **The narration never claims anything the screen doesn't show.** If a scene needs something that doesn't exist yet,
   the agent proposes building it for real (with your approval) rather than faking it. Terminal output is real output
   with the noise removed, never invented.

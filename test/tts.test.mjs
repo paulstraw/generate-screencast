@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadProject } from '../skills/generate-screencast/assets/project.mjs';
-import { synthesize, ttsArgs } from '../skills/generate-screencast/assets/tts.mjs';
+import { parseSrt } from '../skills/generate-screencast/assets/captions.mjs';
+import { loadProject, voiceOnsets } from '../skills/generate-screencast/assets/project.mjs';
+import { synthesize, edgeArgs } from '../skills/generate-screencast/assets/tts.mjs';
 import { voKey } from '../skills/generate-screencast/assets/timeline.mjs';
 import { makeTone, needsFfmpeg, probeDuration, tempDir } from './helpers.mjs';
 
@@ -51,7 +52,7 @@ function stub({ secs = 1.2, cues, fail = 0 } = {}) {
 }
 
 test('the edge-tts call speaks `say` when set, else `text`', () => {
-  assert.deepEqual(ttsArgs('v', { text: 'pnpm.', say: 'P N P M.' }, 'a.mp3', 'a.srt'), [
+  assert.deepEqual(edgeArgs('v', { text: 'pnpm.', say: 'P N P M.' }, 'a.mp3', 'a.srt'), [
     'edge-tts',
     '--voice',
     'v',
@@ -62,7 +63,7 @@ test('the edge-tts call speaks `say` when set, else `text`', () => {
     '--write-subtitles',
     'a.srt',
   ]);
-  assert.equal(ttsArgs('v', { text: 'pnpm.' }, 'a.mp3', 'a.srt')[4], 'pnpm.');
+  assert.equal(edgeArgs('v', { text: 'pnpm.' }, 'a.mp3', 'a.srt')[4], 'pnpm.');
 });
 
 test('records the vo entry with its key and duration, and clears revo only', needsFfmpeg, (t) => {
@@ -118,6 +119,67 @@ test('a timeout is reported as one', (t) => {
   const p = loadProject(project(t));
   const run = () => ({ error: Object.assign(new Error('spawnSync uvx ETIMEDOUT'), { code: 'ETIMEDOUT' }) });
   assert.throws(() => synthesize(p, 'one', { run, retries: 0 }), /timed out after 30s/);
+});
+
+// A stand-in for `uvx ptts …`: per call, a WAV of `lead` s of silence, a tone of the next of `tones`, and `trail` s of
+// silence, as Phonon pads its clips.
+function phononStub(tones, { lead = 0.3, trail = 0.7 } = {}) {
+  const calls = [];
+  const run = (cmd, args) => {
+    const secs = tones[calls.length % tones.length];
+    calls.push(args);
+    const out = args[args.indexOf('--output') + 1];
+    const af = `adelay=${lead * 1000},apad=pad_dur=${trail}`;
+    const src = `sine=frequency=440:sample_rate=24000:duration=${secs}`;
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', src, '-af', af, out], { encoding: 'utf8' });
+    return { status: r.status, stderr: r.stderr };
+  };
+  return { run, calls };
+}
+
+test('a Phonon voice speaks each sentence alone, joined with cues where the sound is', needsFfmpeg, (t) => {
+  const dir = project(t, {
+    voice: { tts: 'Trevor' },
+    beats: [{ id: 'one', title: 'One', surface: 'web', text: 'Run pnpm. It is quick.', say: 'Run P N P M. It is quick.' }],
+  });
+  const p = loadProject(dir);
+  const { run, calls } = phononStub([1, 0.6]);
+  const vo = synthesize(p, 'one', { run });
+
+  assert.deepEqual(calls.map((a) => a.at(-1)), ['Run P N P M.', 'It is quick.']);
+  for (const a of calls) assert.equal(a[a.indexOf('--voice') + 1], 'Trevor');
+  assert.equal(vo.file, path.join(dir, 'vo/one.wav'));
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'vo')).sort(), ['one.srt', 'one.wav']);
+
+  // The times are checked against the joined audio itself, as ffmpeg hears it.
+  const cues = parseSrt(fs.readFileSync(vo.subs, 'utf8'));
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 0.02, `${what}: ${a} vs ${b}`);
+  assert.equal(cues.length, 2);
+  near(cues[0].end - cues[0].start, 1, 'first sentence length');
+  near(cues[1].end - cues[1].start, 0.6, 'second sentence length');
+  const onsets = voiceOnsets(vo.file);
+  near(cues[0].start, onsets[0], 'first onset');
+  near(cues[1].start, onsets[1], 'second onset');
+  near(vo.duration, probeDuration(vo.file), 'duration');
+  assert.ok(vo.duration > cues[1].end, 'the clip outlasts its last cue');
+});
+
+test('a Phonon sentence that comes out silent, or fails, keeps the previous VO', needsFfmpeg, (t) => {
+  const dir = project(t, { voice: { tts: 'Trevor' } });
+  const p = loadProject(dir);
+  synthesize(p, 'one', { run: phononStub([1]).run });
+  const old = fs.readFileSync(p.voFile('one'));
+
+  const silent = (cmd, args) => {
+    const out = args[args.indexOf('--output') + 1];
+    spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', '1', out]);
+    return { status: 0, stderr: '' };
+  };
+  assert.throws(() => synthesize(p, 'one', { run: silent }), /no sound for "Hit Save\."/);
+  const missing = () => ({ status: 1, stderr: "LookupError: no voice 'Trevr' is registered\n" });
+  assert.throws(() => synthesize(p, 'one', { run: missing }), /Phonon failed for beat "one": LookupError: no voice/);
+  assert.deepEqual(fs.readFileSync(p.voFile('one')), old);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'vo')).sort(), ['one.srt', 'one.wav']);
 });
 
 test('refuses a human-VO project', (t) => {
