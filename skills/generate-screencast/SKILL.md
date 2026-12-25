@@ -32,8 +32,11 @@ Interview the user, or confirm what's already specified. Nothing is produced unt
 - **Captions** — always made: the `.srt` beside the video and a subtitle track inside it that viewers can switch on.
   Ask whether to also **burn them in** (`"captions": { "burn": true }`). That's worth it wherever video autoplays muted
   (Slack, LinkedIn, social feeds).
-- **Voice** — default `en-US-AndrewNeural`. Offer another voice or locale when the audience calls for it
-  (`uvx edge-tts --list-voices`). When the user narrates in their own voice, load
+- **Voice** — default `Preston`, a [Phonon](https://github.com/gradium-ai/xn-ptts) voice: English only, made on this
+  machine. Offer another when the audience calls for it (`uvx ptts@0.10.1 --list-voices`; American: Easton, Micah,
+  Miles, Preston, Russell, Trevor, Delia, Everly, Hadley, Harper, Juniper, Zoey). For any other language use an edge-tts
+  voice (`uvx edge-tts --list-voices`, names ending in `Neural`), and tell the user first that edge-tts sends the script
+  to Microsoft. A project that already names an edge-tts voice keeps it. When the user narrates in their own voice, load
   [references/human-vo.md](references/human-vo.md): it replaces §3. Then ask whether they want their camera in the
   video, and mark each beat `pip` (a face bubble over the screen), `full` (camera only) or `off`. Only beats that aren't
   narrating the UI can be `full`.
@@ -57,7 +60,7 @@ The user approves the script as prose in conversation, never as JSON. Once they 
   "version": 1,
   "slug": "drafts-that-sync",
   "title": "Drafts that sync",
-  "voice": { "tts": "en-US-AndrewNeural" },
+  "voice": { "tts": "Preston" },
   "captions": { "burn": false },
   "beats": [
     { "id": "save", "title": "Saving syncs", "surface": "web", "text": "Hit Save and it syncs everywhere." }
@@ -78,7 +81,7 @@ Detect everything the beats need and offer **one** `brew install …` (or equiva
 
 | Need                    | Check                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------- |
-| every video             | `ffmpeg`, `ffprobe`, `uvx` (for `edge-tts`), `node`                                 |
+| every video             | `ffmpeg`, `ffprobe`, `uvx` (runs Phonon or edge-tts; no install), `node`            |
 | browser/terminal beats, burned-in captions | Playwright in `~/.cache/generate-screencast` (below)             |
 | macOS / iOS beats       | `swiftc` (`mousectl` builds itself on first use); the permission probe in [references/macos.md](references/macos.md) |
 | iOS beats               | `xcrun simctl`, a booted simulator                                                  |
@@ -121,11 +124,17 @@ judgment calls code can't see; the step that satisfies one clears it.
 
 ### 3. Voiceover
 
-`node <skill>/assets/tts.mjs <dir>` makes every stale beat's VO (`vo/<id>.mp3` + `vo/<id>.srt`), with a timeout and
-retries, checks the `.srt` splits into the same sentences as `text` (it stops and names the beat if not; usually a `say`
-that added or dropped a sentence end, like "P.N.P.M."), and records the clip and its duration. Each beat's scene length
-is lead + VO + tail. For a human-read voiceover, follow [references/human-vo.md](references/human-vo.md): `record-vo.mjs`
-then `transcribe.mjs`.
+`node <skill>/assets/tts.mjs <dir>` makes every stale beat's VO (`vo/<id>.wav`, or `.mp3` from edge-tts, and
+`vo/<id>.srt`), with a timeout and retries, checks the `.srt` splits into the same sentences as `text` (it stops and
+names the beat if not; usually a `say` that added or dropped a sentence end, like "P.N.P.M."), and records the clip and
+its duration. Each beat's scene length is lead + VO + tail.
+
+Phonon's first run downloads about 90 MB. It speaks each sentence as its own clip, which makes sentence times exact. A
+one-word sentence ("Done.") is the likeliest to come out unclear, so give it a few more words. Every run is a new take:
+rerun `tts.mjs <dir> <id>` on a beat that sounds off.
+
+For a human-read voiceover, follow [references/human-vo.md](references/human-vo.md): `record-vo.mjs` then
+`transcribe.mjs`.
 
 ### 4. Film
 

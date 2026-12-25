@@ -79,6 +79,9 @@ const SURFACES = ['web', 'storybook', 'terminal', 'macos', 'ios', 'android', 'hy
 const POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const FLAGS = ['reshoot', 'revo', 'qa'];
 
+// Which engine reads a `voice.tts` name: edge-tts's all end in Neural (en-US-AndrewNeural); the rest are Phonon's.
+export const isEdgeVoice = (name) => /Neural$/.test(name);
+
 // A tiny checker over (value, path) pairs, collecting { path, message } in order.
 function checker() {
   const errors = [];
@@ -218,6 +221,8 @@ function validateRules(obj) {
   const human = voice?.human === true;
   if (voice && tts === human) fail('voice', 'must set exactly one of tts or human: true');
   if (voice && tts && 'normalize' in voice) fail('voice.normalize', 'is only for human VO');
+  if (tts && !isEdgeVoice(voice.tts) && typeof obj.lang === 'string' && !/^en(g)?([-_]|$)/i.test(obj.lang))
+    fail('lang', `needs an edge-tts voice (uvx edge-tts --list-voices): "${voice.tts}" is a Phonon voice, English only`);
   if (obj.camera !== undefined && !human) fail('camera', 'is only for human VO');
   const camera = human && obj.camera !== undefined;
 
@@ -380,7 +385,7 @@ export function loadProject(dir) {
 
     path: abs,
     rel,
-    voFile: (id) => abs(`vo/${id}.${data.voice.human ? 'wav' : 'mp3'}`),
+    voFile: (id) => abs(`vo/${id}.${data.voice.human || !isEdgeVoice(data.voice.tts) ? 'wav' : 'mp3'}`),
     subsFile: (id) => abs(`vo/${id}.srt`),
     rawVoFile: (id) => abs(`vo/raw/${id}.wav`),
     txtFile: (id) => abs(`vo/txt/${id}.json`),
@@ -560,7 +565,7 @@ const ms3 = (t) => Math.round(t * 1000) / 1000;
 const norm = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /* A beat's spoken words, [{ w, s, sentence }] with `s` seconds into its VO. TTS: the script's words, timed by word
- * count inside each sentence of the edge-tts .srt (as captions are). Human: whisper's words, respelled. */
+ * count inside each sentence of tts.mjs's .srt (as captions are). Human: whisper's words, respelled. */
 export function voWords(data, build, beat) {
   const s = build.beats[beat.id] ?? {};
   const label = `beat "${beat.id}"`;

@@ -36,7 +36,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { renderCaptionFrames } from './caption-frames.mjs';
 import { iso3, language, toSrt } from './captions.mjs';
-import { loadProject } from './project.mjs';
+import { isEdgeVoice, loadProject } from './project.mjs';
 import { gather, plan } from './status.mjs';
 import { FPS } from './timeline.mjs';
 
@@ -211,7 +211,8 @@ export async function assemble(dir, { force = false, log = console.error } = {})
   const out = p.out();
   const srt = p.srtOut();
   const firstTxt = t.beats.map((e) => build.beats[e.id]?.txt?.file).find((f) => f && fs.existsSync(f));
-  const lang = iso3(data.lang ?? (data.voice.human ? firstTxt && language(firstTxt) : data.voice.tts));
+  const spoken = data.voice.human ? firstTxt && language(firstTxt) : isEdgeVoice(data.voice.tts) ? data.voice.tts : 'eng';
+  const lang = iso3(data.lang ?? spoken);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(srt, toSrt(t.cues));
   ff('-i', video, '-i', audio, '-i', srt, '-map', '0:v', '-map', '1:a', '-map', '2:s', '-c', 'copy', '-c:s', 'mov_text',

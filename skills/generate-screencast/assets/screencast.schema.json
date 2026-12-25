@@ -29,9 +29,9 @@
     "voice": {
       "type": "object",
       "additionalProperties": false,
-      "description": "{ \"tts\": \"<edge-tts voice>\" } or { \"human\": true, \"normalize\": true }.",
+      "description": "{ \"tts\": \"<voice>\" } or { \"human\": true, \"normalize\": true }.",
       "properties": {
-        "tts": { "type": "string", "description": "edge-tts voice name, e.g. en-US-AndrewNeural." },
+        "tts": { "type": "string", "description": "A Phonon voice (local, English), e.g. Preston, or an edge-tts voice (online, any language), e.g. en-US-AndrewNeural. Names ending in Neural are edge-tts." },
         "human": { "type": "boolean", "description": "Paul reads the VO himself (record-vo.mjs)." },
         "normalize": { "type": "boolean", "description": "Two-pass loudnorm per VO clip (human VO)." }
       }
@@ -39,7 +39,7 @@
     "lang": {
       "type": "string",
       "pattern": "^[A-Za-z]{2,3}([-_][A-Za-z0-9]+)*$",
-      "description": "Subtitle track language. Default: whisper's, else the voice's locale, else eng."
+      "description": "Subtitle track language. Default: whisper's, else the edge-tts voice's locale, else eng. Only English with a Phonon voice."
     },
     "captions": {
       "type": "object",

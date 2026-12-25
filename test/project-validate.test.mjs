@@ -124,6 +124,7 @@ const bad = [
   ['voice both', (p) => (p.voice = { tts: 'x', human: true }), ['voice']],
   ['normalize with tts', (p) => (p.voice.normalize = true), ['voice.normalize']],
   ['bad lang', (p) => (p.lang = 'english!'), ['lang']],
+  ['non-English lang with a Phonon voice', (p) => ((p.voice = { tts: 'Trevor' }), (p.lang = 'fr')), ['lang']],
   ['captions.burn type', (p) => (p.captions = { burn: 'yes' }), ['captions.burn']],
   ['spellings value type', (p) => (p.spellings = { a: 1 }), ['spellings.a']],
   ['camera without human', (p) => (p.camera = { delay: 0.1 }), ['camera']],
@@ -169,6 +170,7 @@ const badHuman = [
 const crossField = new Set([
   'voice',
   'voice.normalize',
+  'lang',
   'camera',
   'beats[1].id',
   'beats[0].cam',
@@ -181,7 +183,9 @@ const crossField = new Set([
 ]);
 
 test('good projects validate cleanly', () => {
-  for (const p of [good(), goodHuman()]) {
+  const phonon = { ...good(), voice: { tts: 'Trevor' } };
+  const french = { ...good(), voice: { tts: 'fr-FR-VivienneMultilingualNeural' }, lang: 'fr' };
+  for (const p of [good(), goodHuman(), phonon, french]) {
     assert.deepEqual(validate(p), []);
     assert.deepEqual(walk(schema, p), []);
   }

@@ -3,7 +3,7 @@
  * the VO clip: [{ start, end, text }] in seconds, text holding at most two
  * lines of at most 42 characters, joined by "\n".
  *
- *   ttsCues(srtPath, scriptText, label)   edge-tts --write-subtitles output.
+ *   ttsCues(srtPath, scriptText, label)   tts.mjs's .srt, one cue per sentence.
  *     Timing only: each sentence's text comes from the approved script, so
  *     phonetic TTS input ("P N P M") never reaches the screen. Throws when the
  *     sentence counts differ. Words inside a sentence are timed by word count.
@@ -60,7 +60,7 @@ export function ttsCues(srtPath, scriptText, label) {
       `${label}: the script has ${said.length} sentence(s) but ${srtPath} has ${subs.length} cue(s). ` +
         `Reword the script or the TTS input so each sentence ends the same way in both.\n` +
         `  script: ${said.map((s) => JSON.stringify(s)).join(' | ')}\n` +
-        `  edge-tts: ${subs.map((s) => JSON.stringify(s.text)).join(' | ')}`,
+        `  voiceover: ${subs.map((s) => JSON.stringify(s.text)).join(' | ')}`,
     );
   }
   return said.flatMap((sentence, i) => {
