@@ -1,22 +1,17 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { scriptMarkdown } from '../skills/generate-screencast/assets/assemble.mjs';
-import { CACHE_DIR, loadProject, voKey } from '../skills/generate-screencast/assets/project.mjs';
+import { CACHE_DIR, importPlaywright, loadProject, voKey } from '../skills/generate-screencast/assets/project.mjs';
 import { gather, plan, qaKey } from '../skills/generate-screencast/assets/status.mjs';
 import { hasFfmpeg, makeTone, probeDuration, tempDir } from './helpers.mjs';
 
 const ASSEMBLE = fileURLToPath(new URL('../skills/generate-screencast/assets/assemble.mjs', import.meta.url));
 
-let hasPlaywright = false;
-try {
-  createRequire(path.join(CACHE_DIR, 'noop.js')).resolve('playwright');
-  hasPlaywright = true;
-} catch {}
+const hasPlaywright = await importPlaywright().then(() => true, () => false);
 const needs = {
   skip: !hasFfmpeg ? 'ffmpeg/ffprobe not installed' : !hasPlaywright ? `Playwright not installed in ${CACHE_DIR}` : false,
 };

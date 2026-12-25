@@ -221,28 +221,47 @@ test('importPlaywright names the shared install when it is missing', async (t) =
   await assert.rejects(importPlaywright(tempDir(t)), (err) => {
     assert.match(
       err.message,
-      /Playwright isn't installed in .*\n {2}mkdir -p ~\/\.cache\/generate-screencast && .*npm i playwright@\d+\.\d+\.\d+ && npx playwright install chromium/,
+      /Playwright isn't installed in .*\n {2}mkdir -p ~\/\.cache\/generate-screencast && .*npm i playwright@\d+\.\d+\.\d+ && PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium/,
     );
     return true;
   });
 });
 
-test('importPlaywright loads another version with a warning naming the pinned one', async (t) => {
-  const home = tempDir(t);
+// A stand-in Playwright in `home` that, like the real one, decides where its browsers are as it loads.
+function stubPlaywright(home, version) {
   const pkg = path.join(home, 'node_modules', 'playwright');
   fs.mkdirSync(pkg, { recursive: true });
   fs.writeFileSync(
     path.join(pkg, 'package.json'),
-    JSON.stringify({ name: 'playwright', version: '1.0.0', main: 'index.js' }),
+    JSON.stringify({ name: 'playwright', version, main: 'index.js' }),
   );
-  fs.writeFileSync(path.join(pkg, 'index.js'), 'module.exports = { chromium: "stub" };');
+  fs.writeFileSync(
+    path.join(pkg, 'index.js'),
+    `const dir = process.env.PLAYWRIGHT_BROWSERS_PATH === '0' ? __dirname : '/shared';
+    module.exports = { chromium: { executablePath: () => dir + '/chrome' } };`,
+  );
+  return path.join(pkg, 'chrome');
+}
+
+test('importPlaywright loads another version with a warning naming the pinned one', async (t) => {
+  const home = tempDir(t);
+  const chrome = stubPlaywright(home, '1.0.0');
+  fs.writeFileSync(chrome, '');
   const warn = t.mock.method(console, 'warn', () => {});
   const pw = await importPlaywright(home);
-  assert.equal(pw.chromium, 'stub');
+  assert.equal(pw.chromium.executablePath(), chrome);
   assert.equal(warn.mock.callCount(), 1);
   const [msg] = warn.mock.calls[0].arguments;
   assert.ok(msg.startsWith(`Playwright 1.0.0 is installed in ${home}; the skill is tested with ${PLAYWRIGHT_VERSION}.`));
-  assert.ok(msg.includes(`npm i playwright@${PLAYWRIGHT_VERSION} && npx playwright install chromium`));
+  assert.ok(msg.includes(`npm i playwright@${PLAYWRIGHT_VERSION} && PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium`));
+});
+
+test("importPlaywright names the install command when Playwright's own Chromium is missing", async (t) => {
+  const home = tempDir(t);
+  stubPlaywright(home, PLAYWRIGHT_VERSION);
+  const before = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  await assert.rejects(importPlaywright(home), /Chromium isn't installed in .*\n {2}mkdir -p .* npx playwright install chromium/);
+  assert.equal(process.env.PLAYWRIGHT_BROWSERS_PATH, before, "the caller's own setting is left alone");
 });
 
 // --- A real headless scene -------------------------------------------------------------------------------------------
