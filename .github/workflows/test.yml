@@ -24,9 +24,9 @@ jobs:
       # minutes to install.
       - name: Install ffmpeg
         run: |
-          curl -fsSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.0-latest-linux64-gpl-9.0.tar.xz \
+          curl -fsSL https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz \
             | tar -xJ -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/ffmpeg-n9.0-latest-linux64-gpl-9.0/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/ffmpeg-n9.1-latest-linux64-gpl-9.1/bin" >> "$GITHUB_PATH"
 
       # The skill's own install command and pinned version, so CI installs exactly what the docs tell users to.
       - name: Read the pinned Playwright
