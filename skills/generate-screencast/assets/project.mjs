@@ -50,8 +50,10 @@
  *                                            // stale, and prints its path (ensureBuilt)
  *
  * Playwright and Chromium live once per machine in ~/.cache/generate-screencast (CACHE_DIR, via PLAYWRIGHT_INSTALL),
- * never in the project or the user's repo; importPlaywright() loads them from there. The native helpers (mousectl,
- * camrec) are built beside them by ensureBuilt().
+ * never in the project or the user's repo; importPlaywright() loads them from there. Chromium sits inside the playwright
+ * package, not in the folder every Playwright shares, where another project's install can delete it: each Playwright
+ * release runs only its own Chromium build. The native helpers (mousectl, camrec) are built beside them by
+ * ensureBuilt().
  *
  * screencast.schema.json describes the same shape for editor autocomplete. Validation is hand-rolled rather than a
  * schema library because the skill has no npm dependencies; `validateShape` mirrors the schema rule for rule (a test
@@ -722,9 +724,9 @@ export const CACHE_DIR = path.join(os.homedir(), '.cache', 'generate-screencast'
 export const PLAYWRIGHT_VERSION = '1.64.1';
 export const PLAYWRIGHT_INSTALL =
   'mkdir -p ~/.cache/generate-screencast && cd ~/.cache/generate-screencast && npm init -y >/dev/null && ' +
-  `npm i playwright@${PLAYWRIGHT_VERSION} && npx playwright install chromium`;
+  `npm i playwright@${PLAYWRIGHT_VERSION} && PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium`;
 
-// Playwright from the shared per-machine install. Throws with the install command when it's missing.
+// Playwright from the shared per-machine install. Throws with the install command when it or its Chromium is missing.
 export async function importPlaywright(home = CACHE_DIR) {
   const require = createRequire(path.join(home, 'noop.js'));
   let resolved;
@@ -740,8 +742,20 @@ export async function importPlaywright(home = CACHE_DIR) {
     console.warn(
       `Playwright ${version} is installed in ${home}; the skill is tested with ${PLAYWRIGHT_VERSION}. To match:\n  ${PLAYWRIGHT_INSTALL}`,
     );
-  const mod = await import(pathToFileURL(resolved).href);
-  return mod.default ?? mod;
+  // Playwright reads this once, as it loads. Restored so that whatever the caller spawns keeps its own browsers.
+  const before = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+  let mod;
+  try {
+    mod = await import(pathToFileURL(resolved).href);
+  } finally {
+    if (before === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH;
+    else process.env.PLAYWRIGHT_BROWSERS_PATH = before;
+  }
+  const playwright = mod.default ?? mod;
+  if (!fs.existsSync(playwright.chromium.executablePath()))
+    throw new Error(`Playwright's Chromium isn't installed in ${home}. Install it once for every project:\n  ${PLAYWRIGHT_INSTALL}`);
+  return playwright;
 }
 
 // A helper binary compiled from <src>/<name>.swift into the shared cache, rebuilt whenever the source is newer.

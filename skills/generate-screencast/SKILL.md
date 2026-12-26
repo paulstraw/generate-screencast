@@ -91,12 +91,13 @@ Detect everything the beats need and offer **one** `brew install …` (or equiva
 
 Playwright (pinned to `PLAYWRIGHT_VERSION` in `project.mjs`) and Chromium install once per machine into a shared
 cache that every project reuses, never into the project or the user's repo, so no lockfile is touched. The skill keeps
-its own copy on purpose rather than using one the project already has. `importPlaywright()` (from `project.mjs`) loads
-it, and warns if the installed version differs from the pinned one. Check for it quietly; mention installing only when
-it's actually missing:
+its own copy of both on purpose rather than using ones the project or machine already has. `importPlaywright()` (from
+`project.mjs`) loads it, and warns if the installed version differs from the pinned one. Check quietly with
+`node -e 'import("<skill>/assets/project.mjs").then((p) => p.importPlaywright())'`, which fails with the install command
+when Playwright or its Chromium is missing; mention installing only then:
 
 ```bash
-mkdir -p ~/.cache/generate-screencast && cd ~/.cache/generate-screencast && npm init -y >/dev/null && npm i playwright@1.64.1 && npx playwright install chromium
+mkdir -p ~/.cache/generate-screencast && cd ~/.cache/generate-screencast && npm init -y >/dev/null && npm i playwright@1.64.1 && PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
 ```
 
 Burn-in renders its captions with that Chromium, so an all-native video (macOS, iOS, Android) needs it too when the user

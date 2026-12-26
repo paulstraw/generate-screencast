@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { CACHE_DIR, loadProject, voKey } from '../skills/generate-screencast/assets/project.mjs';
+import { CACHE_DIR, importPlaywright, loadProject, voKey } from '../skills/generate-screencast/assets/project.mjs';
 import { qaFrames } from '../skills/generate-screencast/assets/qa-grid.mjs';
 import { timeline } from '../skills/generate-screencast/assets/timeline.mjs';
 import { hasFfmpeg, makeTone, needsFfmpeg, probeDuration, tempDir } from './helpers.mjs';
@@ -13,11 +12,7 @@ import { hasFfmpeg, makeTone, needsFfmpeg, probeDuration, tempDir } from './help
 const QA_GRID = fileURLToPath(new URL('../skills/generate-screencast/assets/qa-grid.mjs', import.meta.url));
 const ASSEMBLE = fileURLToPath(new URL('../skills/generate-screencast/assets/assemble.mjs', import.meta.url));
 
-let hasPlaywright = false;
-try {
-  createRequire(path.join(CACHE_DIR, 'noop.js')).resolve('playwright');
-  hasPlaywright = true;
-} catch {}
+const hasPlaywright = await importPlaywright().then(() => true, () => false);
 
 const BEATS = [
   { id: 'one', title: 'Opening', surface: 'web', text: 'Hit Save now.' },
