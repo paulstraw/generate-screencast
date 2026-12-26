@@ -482,9 +482,10 @@ export function loadProject(dir) {
     //
     // Playwright's video isn't tied to wall time at its ends: Chromium only sends frames when something repaints, the
     // file starts at the first one (often stale), and stopping appends ≥1s of the last frame. So the page repaints
-    // one invisible pixel every frame (FRAME_TICKER) to keep frames flowing, and at the stop the screen flashes
-    // magenta: finding the flash's first frame in the file pins scene time to file time. The flash is after the
-    // footage.
+    // one invisible pixel every frame (FRAME_TICKER) to keep frames flowing, b.ready() waits for one of the settled
+    // screen before the head handle (a cold browser can take seconds to send its first), and at the stop the screen
+    // flashes magenta: finding the flash's first frame in the file pins scene time to file time. The flash is after
+    // the footage.
     browserScene(browser, fn, contextOptions = {}) {
       return async (b) => {
         const [width, height] = data.size ?? [1920, 1080];
@@ -503,8 +504,10 @@ export function loadProject(dir) {
           const page = await ctx.newPage();
           await page.addInitScript(CURSOR_INIT);
           await page.addInitScript(FRAME_TICKER);
+          await page.goto('about:blank'); // init scripts skip the tab's first blank document, all setContent() uses
           b.ready = async () => {
             if (clock) throw new Error('b.ready() called twice');
+            await freshFrame(page);
             await sleep(b.handle + 250); // the file's first frame can land a frame or two late
             clock = b.clock = new Clock();
             return clock;
@@ -612,20 +615,43 @@ export function wordAt(words, what, id = '?') {
 }
 
 /* Keeps Chromium sending video frames: one corner pixel alternates between two all-but-transparent shades every
- * animation frame. Runs in the top document of a recorded page. */
+ * animation frame. Runs in the top document of a recorded page, and puts its pixel back when page.setContent() or the
+ * page itself replaces that document's contents. */
 const FRAME_TICKER = `
 if (window === window.top) {
   const install = () => {
     const d = document.createElement('div');
     d.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;z-index:2147483647;pointer-events:none';
-    document.documentElement.appendChild(d);
     let on = false;
-    const tick = () => ((on = !on), (d.style.background = on ? 'rgba(0,0,0,.01)' : 'rgba(0,0,0,.02)'), requestAnimationFrame(tick));
+    const tick = () => {
+      if (!d.isConnected) document.documentElement?.appendChild(d);
+      on = !on;
+      d.style.background = on ? 'rgba(0,0,0,.01)' : 'rgba(0,0,0,.02)';
+      requestAnimationFrame(tick);
+    };
     tick();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install); else install();
 }
 `;
+
+// Resolves once the recording has a frame drawn after this call, so not a stale one from before the page settled.
+async function freshFrame(page, timeout = 30_000) {
+  const since = Date.now();
+  let timer;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`the browser sent no video frames for ${timeout / 1000}s, so nothing was recorded`)),
+        timeout,
+      );
+      page.screencast.start({ onFrame: ({ timestamp }) => timestamp >= since && resolve() }).catch(reject);
+    });
+  } finally {
+    clearTimeout(timer);
+    await page.screencast.stop(); // only this listener: the context's recording is separate
+  }
+}
 
 /* Covers the screen magenta and resolves to the wall time (ms) of the first frame showing it. Runs in the page;
  * syncTime() finds that frame in the recording. */
