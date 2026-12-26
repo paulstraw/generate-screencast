@@ -309,20 +309,31 @@ test('browserScene films a real page with handles, aligned to scene time', needs
   const browser = await playwright.chromium.launch();
   t.after(() => browser.close());
 
+  // Freezing the GPU process for longer than the head handle stands in for a cold browser that's slow to draw.
+  const cdp = await browser.newBrowserCDPSession();
+  const { processInfo } = await cdp.send('SystemInfo.getProcessInfo');
+  const gpu = processInfo.find((x) => x.type === 'GPU').id;
+
   let mark;
+  let idleFrames = 0;
   await p.film(
     {
       one: p.browserScene(browser, async (page, b) => {
+        process.kill(gpu, 'SIGSTOP');
+        setTimeout(() => process.kill(gpu, 'SIGCONT'), 2500);
         await page.setContent('<body style="margin:0;height:100vh;background:#fff"></body>');
         const clock = await b.ready();
+        await page.screencast.start({ onFrame: () => void idleFrames++ });
         // The screen turns black at the word "syncs": 2.2s into the scene.
         mark = b.at('syncs');
         await clock.until(mark);
+        await page.screencast.stop();
         await page.evaluate(() => (document.body.style.background = '#000'));
       }),
     },
     { only: [], log: () => {} },
   );
+  assert.ok(idleFrames > 5, `a page where nothing moves still sends video frames, got ${idleFrames}`);
 
   const scene = JSON.parse(fs.readFileSync(path.join(dir, 'build.json'), 'utf8')).beats.one.scene;
   assert.equal(scene.file, 'scenes/one.webm');
